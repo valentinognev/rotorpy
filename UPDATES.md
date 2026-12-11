@@ -1,5 +1,9 @@
 # Updates
 
+## 4.16.0 - Constant XY velocity for the SITL homing target
+
+- `run_camera_homing_sitl.sh --target-vx VX --target-vy VY` moves the red Gazebo cylinder at a constant world-X/world-Y velocity in metres per second; omitted components default to zero.
+
 ## 4.15.2 - Fix real-Gazebo `offboard_lost`: crop detection before labeling
 
 - Root cause (confirmed via live profiling in a real `px4-noetic-sim-ros` SITL run, headless): `HomingGuidance.update`'s detector (`pixels.py`'s `_components`) ran `ndimage.label`/`find_objects` over the *full* 2236x2236 Gazebo camera frame every tick, costing 0.2-0.9 s wall-clock -- far past the 0.5 s `PROPOSED_SETPOINT_EXPIRY_S` (`setpoint_stream.py`). The resulting stale setpoints made PX4 leave OFFBOARD, which `StartupGate` reports as `offboard_lost` after its 1.0 s grace period, ending the run before homing had meaningfully started. This exact failure mode was flagged twice before (4.13.1, 4.15.1) without a full fix.

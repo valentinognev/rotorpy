@@ -1,8 +1,10 @@
 <?xml version="1.0"?>
 <sdf version="1.6">
   <model name="homing_target">
-    <static>1</static>
+    <static>0</static>
     <link name="link">
+      <kinematic>true</kinematic>
+      <gravity>false</gravity>
       <pose>0 0 0 0 0 0</pose>
       <visual name="visual">
         <geometry>
@@ -27,5 +29,9 @@
         </geometry>
       </collision>
     </link>
+    <plugin name="homing_target_velocity" filename="libhoming_target_velocity.so">
+      <velocity_x_m_s>0</velocity_x_m_s>
+      <velocity_y_m_s>0</velocity_y_m_s>
+    </plugin>
   </model>
 </sdf>

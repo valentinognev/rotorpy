@@ -128,6 +128,9 @@ For Gazebo, run `./run_camera_homing_sitl.sh` from the project root. It requires
 Docker, the existing `px4-noetic-sim-ros` image, and a working X display. The
 launcher replaces any existing `rotorpy-hummingbird-sitl` container and
 temporarily disables X server access control.
+Set the red cylinder's constant Gazebo world X/Y velocity in metres per second
+with `./run_camera_homing_sitl.sh --target-vx 0.5 --target-vy -0.2`; both
+components default to zero.
 
 Gazebo's cameras and visualization use the NVIDIA GPU by default, requiring an
 NVIDIA driver and Docker's NVIDIA runtime; physics may still run on the CPU.

@@ -12,12 +12,9 @@ CONTAINER_NAME="rotorpy-hummingbird-sitl"
 PX4_ROOT="/home/valentin/PX4-Autopilot"
 WORLD="${WORLD:-empty}"
 NUM="${NUM:-1}"
-
-# Stop a previous sim before argument checks, xhost, or a new container.
-if [ "${1:-}" != "-h" ] && [ "${1:-}" != "--help" ]; then
-	echo "stopping ${CONTAINER_NAME}"
-	docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-fi
+TARGET_VX="0"
+TARGET_VY="0"
+TARGET_VELOCITY_SET=0
 
 remove_container() {
 	docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
@@ -32,10 +29,11 @@ cleanup_on_exit() {
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--help|-h)
-			echo "Usage: $0 [--kill] [--num N] [--world NAME]"
+			echo "Usage: $0 [--kill] [--num N] [--world NAME] [--target-vx M/S] [--target-vy M/S]"
 			echo "Image: ${IMAGE}. Container name: ${CONTAINER_NAME}."
 			echo "NVIDIA GPU rendering is the default; LIBGL_ALWAYS_SOFTWARE=1 selects software rendering."
 			echo "HEADLESS=1 runs gzserver without a Gazebo window; camera rendering still needs a display."
+			echo "Target velocity is in Gazebo world X/Y metres per second; options are for camera-homing SITL."
 			exit 0
 			;;
 		--kill)
@@ -58,8 +56,36 @@ while [[ $# -gt 0 ]]; do
 			WORLD="${1#*=}"
 			shift
 			;;
+		--target-vx)
+			if [[ $# -lt 2 ]]; then
+				echo "--target-vx requires a value" >&2
+				exit 1
+			fi
+			TARGET_VX="$2"
+			TARGET_VELOCITY_SET=1
+			shift 2
+			;;
+		--target-vx=*)
+			TARGET_VX="${1#*=}"
+			TARGET_VELOCITY_SET=1
+			shift
+			;;
+		--target-vy)
+			if [[ $# -lt 2 ]]; then
+				echo "--target-vy requires a value" >&2
+				exit 1
+			fi
+			TARGET_VY="$2"
+			TARGET_VELOCITY_SET=1
+			shift 2
+			;;
+		--target-vy=*)
+			TARGET_VY="${1#*=}"
+			TARGET_VELOCITY_SET=1
+			shift
+			;;
 		*)
-			echo "Unknown option: $1"
+			echo "Unknown option: $1" >&2
 			exit 1
 			;;
 	esac
@@ -73,6 +99,33 @@ if ! [[ "${WORLD}" =~ ^[A-Za-z0-9_-]+$ ]]; then
 	echo "--world must be a single name"
 	exit 1
 fi
+validate_velocity() {
+	local option="$1"
+	local value="$2"
+	if ! python3 -c '
+import math
+import sys
+try:
+    value = float(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if math.isfinite(value) else 1)
+' "${value}"; then
+		echo "${option} must be a finite number: ${value}" >&2
+		exit 1
+	fi
+}
+if [ "${TARGET_VELOCITY_SET}" = "1" ]; then
+	validate_velocity --target-vx "${TARGET_VX}"
+	validate_velocity --target-vy "${TARGET_VY}"
+fi
+if [ "${TARGET_VELOCITY_SET}" = "1" ] && [ "${HOMING:-0}" != "1" ]; then
+	echo "--target-vx and --target-vy are only valid for camera-homing SITL" >&2
+	exit 1
+fi
+
+echo "stopping ${CONTAINER_NAME}"
+remove_container
 
 if docker ps --format '{{.Names}}' | grep -qx 'px4-noetic-sim-ros'; then
 	echo "px4-noetic-sim-ros is already running. Stop that container before this one; both use Gazebo port 11345."
@@ -136,6 +189,10 @@ if [ "${HOMING:-0}" = "1" ]; then
 	EXTRA_ENV+=(--env="HOMING=1" --env="PYTHONPATH=/opt/rotorpy")
 	# takeoff | airborne_spawn; validated by sitl_hummingbird_run.sh inside the container.
 	EXTRA_ENV+=(--env="HOMING_STARTUP_MODE=${HOMING_STARTUP_MODE:-airborne_spawn}")
+	EXTRA_ENV+=(
+		--env="HOMING_TARGET_VX=${TARGET_VX}"
+		--env="HOMING_TARGET_VY=${TARGET_VY}"
+	)
 fi
 
 # A docker TTY makes gzserver abort on this host: "Header is empty" then

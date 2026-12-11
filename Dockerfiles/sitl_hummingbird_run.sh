@@ -174,6 +174,27 @@ if [ "${HOMING:-0}" = "1" ] && ! python3 -c "import PIL.Image" >/dev/null 2>&1; 
 	python3 -m pip install --disable-pip-version-check --quiet Pillow
 fi
 
+if [ "${HOMING:-0}" = "1" ]; then
+	TARGET_SDF="${TARGET_SDF:-${src_path}/Tools/simulation/gazebo-classic/target_cylinder.sdf}"
+	TARGET_PLUGIN_DIR="/tmp/rotorpy-homing-plugins"
+	mkdir -p "${TARGET_PLUGIN_DIR}"
+	if ! command -v g++ >/dev/null 2>&1 || ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists gazebo; then
+		echo "Building the homing target plugin requires g++ and Gazebo pkg-config metadata" >&2
+		exit 1
+	fi
+	g++ -std=c++11 -shared -fPIC \
+		$(pkg-config --cflags gazebo) \
+		/opt/rotorpy/gazeboModels/homing/target_velocity_plugin.cpp \
+		-o "${TARGET_PLUGIN_DIR}/libhoming_target_velocity.so" \
+		$(pkg-config --libs gazebo)
+	export GAZEBO_PLUGIN_PATH="${TARGET_PLUGIN_DIR}${GAZEBO_PLUGIN_PATH:+:$GAZEBO_PLUGIN_PATH}"
+	python3 /opt/rotorpy/Dockerfiles/render_homing_target.py \
+		"${TARGET_SDF}" /tmp/rotorpy-homing-target.sdf \
+		--target-vx "${HOMING_TARGET_VX:-0}" \
+		--target-vy "${HOMING_TARGET_VY:-0}"
+	TARGET_SDF="/tmp/rotorpy-homing-target.sdf"
+fi
+
 gz_up=0
 for gz_attempt in 1 2 3; do
 	if [ "${gz_attempt}" -gt 1 ]; then
@@ -193,7 +214,6 @@ for gz_attempt in 1 2 3; do
 		# The red cylinder stands on north 100, east 50. Nose points at that ground point.
 		# Every number below is checked against examples/camera_homing.jsonc by
 		# rotorpy.guidance.scene_consistency (tests/test_homing_scene_consistency.py).
-		TARGET_SDF="${TARGET_SDF:-${src_path}/Tools/simulation/gazebo-classic/target_cylinder.sdf}"
 		if ! rosservice call /gazebo/pause_physics; then
 			spawn_ok=0
 		fi

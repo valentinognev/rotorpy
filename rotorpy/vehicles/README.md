@@ -19,3 +19,7 @@ Ultimately the effects boil down to forces acting anti-parallel to the relative 
 What's currently ignored: any lift produced by the frame or any torques produced by an imbalance of drag forces on the frame. We also currently neglect variations in the wind along the length of the UAV, implicitly assuming that the characteristic length scales of the wind fields are larger than UAV's maximum dimensions. Remember, the drag models used here are representative of bluff bodies, not wings. 
 
 `Multirotor` also includes first-order motor dynamics to simulate delay/lag. 
+
+## Velocidrone AOS 5.5 port
+
+`velocidrone_params.py` (params), `velocidrone_propulsion.py` (motor/prop/battery chain), `velocidrone_aero.py` (frame drag + lift), and `velocidrone_multirotor.py` (the `VelocidroneMultirotor` subclass) port Velocidrone model 89 into RotorPy. The subclass keeps `Multirotor`'s `set_frame()` support (FLU-ENU default, FRD-NED supported), zeroes the base quadratic parasitic drag to avoid double counting, adds the `step_drag` frame force + lift in `compute_body_wrench`, and holds per-prop `step_prop` states (`step_props()`). See `examples/basic_usage_velocidrone.py`. Known gaps: airframe mass is an estimate (0.35 kg), Betaflight PID gains are 4.x-style defaults, and the ESC/Cl numeric tables are substitutes.
